@@ -145,9 +145,12 @@ func (s Sorted) Total() int {
 }
 
 // codeOf reads the code off a failure for the purpose of filing it.
+//
+// It agrees with File on every code, so a sweep's buckets line up with what a
+// single filing would say: a failure that carries no fault of the ledger's own is
+// filed under INTERNAL, never read as if it carried one.
 func codeOf(err error) errs.Code {
-	fault, _ := errs.As(err)
-	return fault.Code
+	return File(err).Code
 }
 
 // records checks a batch's own record over.
@@ -221,12 +224,21 @@ type Filed struct {
 }
 
 // File sorts one failure into a bucket, whatever it came from.
+//
+// The helper it leans on hands back whether the failure carried a fault of the
+// ledger's own, and that report has to be looked at before anything is read off
+// the pointer: a chain that carries no fault of ours leaves the pointer nil, and
+// such a failure is filed under INTERNAL with its own sentence, not read as if it
+// carried one of our codes.
 func File(err error) Filed {
 	if err == nil {
 		return Filed{}
 	}
 	fault, ok := errs.As(err)
-	return Filed{Code: fault.Code, Ours: ok, What: fault.What}
+	if !ok {
+		return Filed{Code: errs.CodeInternal, What: err.Error()}
+	}
+	return Filed{Code: fault.Code, Ours: true, What: fault.What}
 }
 
 // Book is the whole medicine book for one batch.
