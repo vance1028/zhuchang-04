@@ -1,0 +1,9 @@
+.git
+.gitignore
+.gitattributes
+README.md
+Dockerfile
+.dockerignore
+out
+*.test
+*.exe
