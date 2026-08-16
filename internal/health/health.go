@@ -1,7 +1,12 @@
 // Package health keeps the medicine book: what was given, when a withdrawal period
 // runs out, and whether a batch may go to market yet.
 //
-// Failures from here are sorted into buckets by their code.
+// Failures from here are sorted into buckets by their code, and the code is read
+// off the failure with the helper that reports whether a fault of ours was there at
+// all. That report has to be looked at: a failure that came up from somewhere else
+// carries no fault of ours, so nothing is written into the pointer and reading a
+// field off it would take the whole ledger down instead of filing the failure under
+// the bucket it belongs in.
 package health
 
 import (
@@ -145,8 +150,14 @@ func (s Sorted) Total() int {
 }
 
 // codeOf reads the code off a failure for the purpose of filing it.
+//
+// A failure that carries no fault of ours is filed under INTERNAL rather than read
+// as if it did: the helper's second answer says whether there was anything to read.
 func codeOf(err error) errs.Code {
-	fault, _ := errs.As(err)
+	fault, ok := errs.As(err)
+	if !ok {
+		return errs.CodeInternal
+	}
 	return fault.Code
 }
 
@@ -221,12 +232,19 @@ type Filed struct {
 }
 
 // File sorts one failure into a bucket, whatever it came from.
+//
+// A failure from another layer is perfectly ordinary here: the medicine book calls
+// into the books and the books call into the model, and neither of those has to
+// dress a failure up as one of ours.
 func File(err error) Filed {
 	if err == nil {
 		return Filed{}
 	}
 	fault, ok := errs.As(err)
-	return Filed{Code: fault.Code, Ours: ok, What: fault.What}
+	if !ok {
+		return Filed{Code: errs.CodeInternal, Ours: false, What: err.Error()}
+	}
+	return Filed{Code: fault.Code, Ours: true, What: fault.What}
 }
 
 // Book is the whole medicine book for one batch.
